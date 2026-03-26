@@ -1,0 +1,72 @@
+/* ============================================================
+   YouTube Transcript Translator — styles.css  v5
+   Style des blocs de traduction injectés + segment actif
+   ============================================================ */
+
+/* ── Bloc traduction ───────────────────────────────────────── */
+.yt-translation-fr {
+  display: block;
+  margin: 2px 0 6px 0;
+  padding: 4px 10px 4px 12px;
+  font-style: italic;
+  line-height: 1.45;
+  color: #1a73e8;
+  border-left: 3px solid #1a73e8;
+  border-radius: 0 4px 4px 0;
+  background: rgba(26, 115, 232, 0.07);
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+  cursor: default;
+  user-select: text;
+  /* La taille est gérée dynamiquement via la feuille de style injectée */
+}
+
+.yt-translation-fr:hover {
+  background: rgba(26, 115, 232, 0.13);
+}
+
+/* ── État chargement ───────────────────────────────────────── */
+.yt-translation-fr--loading {
+  color: #888;
+  border-left-color: #ccc;
+  background: rgba(0, 0, 0, 0.03);
+  font-style: normal;
+  animation: yt-tr-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes yt-tr-pulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.4; }
+}
+
+/* ── État erreur ───────────────────────────────────────────── */
+.yt-translation-fr--error {
+  color: #c0392b;
+  border-left-color: #c0392b;
+  background: rgba(192, 57, 43, 0.06);
+  font-style: normal;
+}
+
+/* ── Segment actif (couleur gérée dynamiquement) ───────────── */
+.yt-segment-active {
+  transition: color 0.2s;
+}
+
+/* ── Mode sombre YouTube ───────────────────────────────────── */
+html[dark] .yt-translation-fr,
+[dark] .yt-translation-fr {
+  color: #7ab8f5;
+  border-left-color: #7ab8f5;
+  background: rgba(122, 184, 245, 0.08);
+}
+
+html[dark] .yt-translation-fr:hover,
+[dark] .yt-translation-fr:hover {
+  background: rgba(122, 184, 245, 0.15);
+}
+
+html[dark] .yt-translation-fr--loading,
+[dark] .yt-translation-fr--loading {
+  color: #aaa;
+  border-left-color: #555;
+  background: rgba(255, 255, 255, 0.04);
+}

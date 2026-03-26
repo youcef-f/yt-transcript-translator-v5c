@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <title>YT Transcript Translator</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 480px;
+      min-height: 100vh;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: #0d0d0d;
+      color: #e8e8e8;
+      overflow-x: hidden;
+    }
+
+    /* ── Header ─────────────────────────────────────────────── */
+    .header {
+      background: linear-gradient(135deg, #111827 0%, #1e3a5f 100%);
+      padding: 13px 16px;
+      border-bottom: 1px solid #1e3a5f;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      position: sticky; top: 0; z-index: 100;
+    }
+    .header-icon  { font-size: 22px; }
+    .header-title { font-size: 14px; font-weight: 700; color: #fff; }
+    .header-sub   { font-size: 10px; color: #7ab8f5; margin-top: 1px; }
+    .header-spacer { flex: 1; }
+
+    /* Bouton fermer */
+    #btn-close {
+      flex: none;
+      width: 28px; height: 28px;
+      border-radius: 50%;
+      border: 1px solid #2a3a5a;
+      background: rgba(255,255,255,0.05);
+      color: #7ab8f5;
+      font-size: 14px; font-weight: 700;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: background 0.15s, color 0.15s;
+      line-height: 1;
+      padding: 0;
+    }
+    #btn-close:hover { background: #e74c3c22; color: #e74c3c; border-color: #e74c3c55; }
+
+    /* ── Tabs ────────────────────────────────────────────────── */
+    .tabs { display:flex; background:#0a0a0a; border-bottom:1px solid #1e1e1e; }
+    .tab  { flex:1; padding:10px 4px; font-size:12px; font-weight:600; color:#555; text-align:center; cursor:pointer; border-bottom:2px solid transparent; transition:color 0.2s,border-color 0.2s; user-select:none; }
+    .tab.active { color:#7ab8f5; border-bottom-color:#1a73e8; }
+    .tab:hover:not(.active) { color:#888; }
+
+    /* ── Panels ──────────────────────────────────────────────── */
+    .panel { display:none; }
+    .panel.active { display:block; }
+
+    /* ── Instruction ─────────────────────────────────────────── */
+    .instruction { background:#111; border-left:3px solid #1a73e8; padding:9px 14px; font-size:12px; color:#9ab; line-height:1.6; }
+    .instruction strong { color:#7ab8f5; }
+
+    /* ── Progress ───────────────────────────────────────────── */
+    .progress-section { padding:12px 16px 0; }
+    .progress-header  { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+    .progress-label   { font-size:10px; font-weight:600; color:#444; text-transform:uppercase; letter-spacing:0.5px; }
+    .progress-pct     { font-size:13px; font-weight:700; color:#1a73e8; font-variant-numeric:tabular-nums; }
+    .progress-track   { height:6px; background:#1e1e1e; border-radius:3px; overflow:hidden; }
+    .progress-fill    { height:100%; width:0%; border-radius:3px; background:linear-gradient(90deg,#1a73e8,#4fc3f7); transition:width 0.35s ease; position:relative; }
+    .progress-fill.error-mix { background:linear-gradient(90deg,#1a73e8 70%,#e74c3c 100%); }
+    .progress-fill.running::after { content:''; position:absolute; top:0; left:-60%; width:60%; height:100%; background:linear-gradient(90deg,transparent,rgba(255,255,255,0.25),transparent); animation:shimmer 1.2s infinite; }
+    @keyframes shimmer { to{left:160%;} }
+
+    /* ── Counters ───────────────────────────────────────────── */
+    .counters { display:flex; gap:8px; padding:10px 16px 0; }
+    .counter-box { flex:1; background:#161616; border:1px solid #222; border-radius:8px; padding:8px 4px; text-align:center; }
+    .counter-value { font-size:22px; font-weight:800; line-height:1; font-variant-numeric:tabular-nums; }
+    .counter-label { font-size:9px; color:#555; text-transform:uppercase; letter-spacing:0.4px; margin-top:3px; }
+    .counter-box.total  .counter-value { color:#7ab8f5; }
+    .counter-box.done   .counter-value { color:#2ecc71; }
+    .counter-box.errors .counter-value { color:#e74c3c; }
+
+    /* ── Log ────────────────────────────────────────────────── */
+    .log-section { padding:10px 16px 0; }
+    .log-title   { font-size:10px; font-weight:600; color:#444; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:5px; }
+    .log-box     { background:#0a0a0a; border:1px solid #1e1e1e; border-radius:6px; height:110px; overflow-y:auto; padding:6px 8px; font-size:11px; font-family:'Consolas','Courier New',monospace; }
+    .log-box::-webkit-scrollbar { width:4px; }
+    .log-box::-webkit-scrollbar-thumb { background:#222; border-radius:2px; }
+    .log-line { display:flex; gap:5px; padding:2px 0; border-bottom:1px solid #111; align-items:flex-start; animation:fadeIn 0.2s ease; }
+    @keyframes fadeIn { from{opacity:0;transform:translateY(3px)} to{opacity:1} }
+    .log-icon { flex-shrink:0; font-size:10px; margin-top:1px; }
+    .log-text  { flex:1; color:#888; line-height:1.4; word-break:break-word; }
+    .log-text .src  { color:#aaa; }
+    .log-text .trad { color:#5a9fd4; font-style:italic; }
+    .log-line.done  .log-icon::before { content:'✓'; color:#2ecc71; }
+    .log-line.error .log-icon::before { content:'✗'; color:#e74c3c; }
+    .log-line.info  .log-icon::before { content:'•'; color:#7ab8f5; }
+    .log-line.warn  .log-icon::before { content:'!'; color:#f39c12; }
+
+    /* ── Status bar ─────────────────────────────────────────── */
+    .status-bar { margin:10px 16px 0; padding:7px 12px; border-radius:7px; font-size:12px; font-weight:600; text-align:center; min-height:30px; display:flex; align-items:center; justify-content:center; gap:6px; transition:background 0.3s,color 0.3s; }
+    .status-bar.idle    { background:#141414; color:#555; border:1px solid #1e1e1e; }
+    .status-bar.running { background:#1a2a1a; color:#f5c518; border:1px solid #2a3a0a; }
+    .status-bar.done    { background:#0d2010; color:#2ecc71; border:1px solid #1a4020; }
+    .status-bar.error   { background:#200d0d; color:#e74c3c; border:1px solid #401a1a; }
+    .status-bar.empty   { background:#1e1500; color:#e67e22; border:1px solid #3a2a00; }
+    .spinner { display:none; width:12px; height:12px; border:2px solid rgba(245,197,24,0.3); border-top-color:#f5c518; border-radius:50%; animation:spin 0.7s linear infinite; flex-shrink:0; }
+    .status-bar.running .spinner { display:block; }
+    @keyframes spin { to{transform:rotate(360deg)} }
+
+    /* ── Buttons ────────────────────────────────────────────── */
+    .btn-group { display:flex; gap:10px; padding:10px 16px 14px; }
+    .btn-group button { flex:1; padding:10px 8px; border:none; border-radius:9px; font-size:13px; font-weight:600; cursor:pointer; transition:transform 0.1s,box-shadow 0.2s,opacity 0.2s; }
+    .btn-group button:active { transform:scale(0.97); }
+    .btn-group button:disabled { opacity:0.4; cursor:not-allowed; }
+    #btn-translate { background:linear-gradient(135deg,#1a73e8,#1254b5); color:#fff; box-shadow:0 3px 10px rgba(26,115,232,0.3); }
+    #btn-translate:hover:not(:disabled) { box-shadow:0 4px 16px rgba(26,115,232,0.5); }
+    #btn-remove { background:#161616; color:#666; border:1px solid #2a2a2a; max-width:90px; }
+    #btn-remove:hover:not(:disabled) { background:#1e1e1e; color:#aaa; }
+
+    #btn-show-transcript {
+      background: linear-gradient(135deg, #1a4a2a, #0d6b35);
+      color: #fff;
+      box-shadow: 0 3px 10px rgba(13,107,53,0.3);
+      font-size: 12px;
+    }
+    #btn-show-transcript:hover:not(:disabled) { box-shadow: 0 4px 16px rgba(13,107,53,0.5); }
+    #btn-show-transcript.waiting {
+      background: linear-gradient(135deg, #3a2a00, #6b4d00);
+      box-shadow: 0 3px 10px rgba(107,77,0,0.3);
+    }
+    
+    ══════════════════════════════════════════════════════════ */
+    .options-panel { padding:18px 16px; display:flex; flex-direction:column; gap:20px; }
+
+    .opt-section-title {
+      font-size:10px; font-weight:700; color:#444;
+      text-transform:uppercase; letter-spacing:0.8px;
+      margin-bottom:10px;
+      display:flex; align-items:center; gap:6px;
+    }
+    .opt-section-title::after { content:''; flex:1; height:1px; background:#1e1e1e; }
+
+    .opt-group { background:#111; border:1px solid #1e1e1e; border-radius:10px; padding:14px; }
+
+    /* ── Taille S/M/L/XL ── */
+    .size-row { display:flex; flex-direction:column; gap:10px; }
+    .size-line { display:flex; align-items:center; gap:10px; }
+    .size-line-label { font-size:11px; color:#888; width:120px; flex-shrink:0; }
+    .size-line-label small { display:block; font-size:9px; color:#555; margin-top:1px; }
+    .size-btns { display:flex; gap:6px; }
+    .sz-btn {
+      width:40px; height:34px;
+      background:#1e1e1e; border:1px solid #2a2a2a;
+      border-radius:6px; color:#666;
+      font-weight:700; font-size:11px; cursor:pointer;
+      transition:background 0.15s,color 0.15s,border-color 0.15s,transform 0.1s;
+      display:flex; align-items:center; justify-content:center; flex:none;
+    }
+    .sz-btn:hover:not(.active) { background:#252525; color:#aaa; }
+    .sz-btn.active { background:#1a3a6a; border-color:#1a73e8; color:#7ab8f5; }
+    .sz-btn:active { transform:scale(0.94); }
+
+    .preview-strip { background:#0a0a0a; border:1px solid #1a1a1a; border-radius:8px; padding:10px 12px; margin-top:12px; }
+    .preview-orig { color:#e8e8e8; margin-bottom:5px; transition:font-size 0.25s; line-height:1.4; }
+    .preview-orig.active-preview { font-weight:600; }
+    .preview-trad { border-left:3px solid #1a73e8; padding-left:8px; font-style:italic; color:#1a73e8; transition:font-size 0.25s; line-height:1.4; }
+    .preview-label { font-size:9px; color:#333; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:8px; }
+
+    /* ── Palette couleurs ── */
+    .palette-grid { display:grid; grid-template-columns:repeat(6,1fr); gap:8px; }
+    .palette-item { display:flex; flex-direction:column; align-items:center; gap:4px; cursor:pointer; }
+    .palette-dot { width:30px; height:30px; border-radius:50%; border:2px solid transparent; transition:transform 0.15s,border-color 0.15s,box-shadow 0.15s; }
+    .palette-item:hover .palette-dot { transform:scale(1.15); }
+    .palette-item.selected .palette-dot { border-color:#fff; box-shadow:0 0 0 2px rgba(255,255,255,0.2); transform:scale(1.1); }
+    .palette-name { font-size:8.5px; color:#555; text-align:center; line-height:1.2; }
+    .palette-item.selected .palette-name { color:#aaa; }
+    .color-preview { margin-top:12px; padding:8px 12px; background:#0a0a0a; border:1px solid #1a1a1a; border-radius:8px; font-size:11px; font-weight:600; display:flex; align-items:center; gap:8px; }
+    .color-preview-dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; transition:background 0.2s; }
+
+    /* ── Répétition ── */
+    .repeat-row  { display:flex; align-items:center; gap:10px; margin-bottom:10px; flex-wrap: wrap; }
+    .repeat-row:last-child { margin-bottom:0; }
+    .repeat-label small { display:block; font-size:9px; color:#555; margin-top:1px; }
+    .rep-info-box {
+      margin-top: 10px;
+      padding: 7px 10px;
+      background: #0a0a0a;
+      border: 1px solid #1a1a1a;
+      border-radius: 6px;
+      font-size: 10px;
+      color: #556;
+      font-family: monospace;
+      line-height: 1.5;
+    }
+
+    .rep-btns { display:flex; gap:5px; flex-wrap: wrap; }
+    .rep-btn {
+      padding:5px 11px; background:#1e1e1e; border:1px solid #2a2a2a;
+      border-radius:6px; color:#666; font-size:11px; font-weight:700;
+      cursor:pointer; transition:background 0.15s,color 0.15s,border-color 0.15s; flex:none;
+    }
+    .rep-btn.active { background:#1a3a6a; border-color:#1a73e8; color:#7ab8f5; }
+    .rep-btn:hover:not(.active) { background:#252525; color:#aaa; }
+
+    /* Champ saisie manuelle répétitions */
+    .rep-custom-wrap {
+      display: flex; align-items: center; gap: 6px; margin-top: 8px;
+    }
+    .rep-custom-label { font-size: 10px; color: #555; }
+    .rep-custom-input {
+      width: 64px;
+      background: #1e1e1e; border: 1px solid #2a2a2a;
+      border-radius: 6px; color: #7ab8f5; font-size: 12px; font-weight: 700;
+      padding: 5px 8px; outline: none; text-align: center;
+      transition: border-color 0.2s;
+    }
+    .rep-custom-input:focus { border-color: #1a73e8; }
+    .rep-custom-input.active-custom { border-color: #1a73e8; background: #1a3a6a22; }
+
+    .delay-select {
+      background:#1e1e1e; border:1px solid #2a2a2a;
+      border-radius:6px; color:#7ab8f5; font-size:11px;
+      padding:5px 8px; cursor:pointer; outline:none;
+    }
+    .delay-select option { background:#1e1e1e; }
+
+    /* ── Disposition écran ── */
+    .screen-info {
+      font-size: 10px; color: #556; background: #0a0a0a;
+      border: 1px solid #1a1a1a; border-radius: 6px;
+      padding: 7px 10px; font-family: monospace;
+    }
+
+    .layout-presets {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .layout-preset {
+      background: #0e0e0e;
+      border: 2px solid #222;
+      border-radius: 8px;
+      padding: 8px 7px 7px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .layout-preset:hover { border-color: #1a73e8; background: #111; }
+    .layout-preset.active { border-color: #1a73e8; background: #0d1f3a; }
+
+    .layout-preview {
+      display: flex;
+      align-items: stretch;
+      height: 38px;
+      gap: 2px;
+      border-radius: 4px;
+      overflow: hidden;
+      margin-bottom: 5px;
+    }
+    .lp-primary {
+      background: #1a3a6a;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      border-radius: 3px;
+      min-width: 0;
+      transition: width 0.2s;
+    }
+    .lp-secondary {
+      background: #1a4a2a;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      border-radius: 3px;
+      min-width: 0;
+      flex: 1;
+      transition: width 0.2s;
+    }
+    .lp-gap {
+      width: 3px;
+      background: #0d0d0d;
+      flex-shrink: 0;
+    }
+    .lp-primary span, .lp-secondary span { font-size: 11px; line-height: 1; }
+    .lp-primary small, .lp-secondary small {
+      font-size: 8px; color: rgba(255,255,255,0.5); margin-top: 1px;
+    }
+
+    .layout-label {
+      font-size: 10px; font-weight: 700; color: #666;
+      text-align: center; margin-bottom: 3px;
+    }
+    .layout-preset.active .layout-label { color: #7ab8f5; }
+
+    .layout-sizes {
+      font-size: 9px; color: #444; text-align: center;
+      font-family: monospace; white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis;
+    }
+    .layout-preset.active .layout-sizes { color: #556; }
+
+    .layout-result {
+      margin-top: 10px;
+      padding: 8px 10px;
+      background: #0a0a0a;
+      border: 1px solid #1a1a1a;
+      border-radius: 6px;
+      font-size: 10px;
+      color: #555;
+      font-family: monospace;
+      line-height: 1.7;
+    }
+    .layout-result.active { color: #7ab8f5; border-color: #1a3a6a; background: #080f1a; }
+
+    /* réutilisés pour le toggle */
+    .secondary-row { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+    .secondary-row:last-child { margin-bottom:0; }
+    .secondary-label { font-size:11px; color:#888; width:120px; flex-shrink:0; }
+    .secondary-label small { display:block; font-size:9px; color:#555; margin-top:1px; }
+
+    .toggle-switch { position:relative; width:38px; height:20px; flex-shrink:0; }
+    .toggle-switch input { opacity:0; width:0; height:0; }
+    .toggle-slider { position:absolute; inset:0; background:#2a2a2a; border-radius:20px; cursor:pointer; transition:background 0.2s; border:1px solid #333; }
+    .toggle-slider::before { content:''; position:absolute; width:14px; height:14px; left:2px; top:2px; background:#555; border-radius:50%; transition:transform 0.2s,background 0.2s; }
+    .toggle-switch input:checked + .toggle-slider { background:#1a4a2a; border-color:#2ecc71; }
+    .toggle-switch input:checked + .toggle-slider::before { transform:translateX(18px); background:#2ecc71; }
+
+    /* ── Save ── */
+    .save-btn {
+      width:100%; padding:11px; background:linear-gradient(135deg,#1a73e8,#1254b5);
+      color:#fff; border:none; border-radius:9px; font-size:13px; font-weight:700;
+      cursor:pointer; box-shadow:0 3px 10px rgba(26,115,232,0.3);
+      transition:opacity 0.2s,box-shadow 0.2s;
+    }
+    .save-btn:hover { box-shadow:0 4px 16px rgba(26,115,232,0.5); }
+    .save-confirm { text-align:center; font-size:11px; color:#2ecc71; height:18px; margin-top:7px; opacity:0; transition:opacity 0.4s; }
+    .save-confirm.show { opacity:1; }
+  </style>
+</head>
+<body>
+
+  <!-- Header -->
+  <div class="header">
+    <div class="header-icon">🇬🇧→🇫🇷</div>
+    <div>
+      <div class="header-title">Transcript Translator</div>
+      <div class="header-sub">YouTube · English → Français</div>
+    </div>
+    <div class="header-spacer"></div>
+    <button id="btn-close" title="Fermer">✕</button>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <div class="tab active" data-tab="translate">🌐 Traduction</div>
+    <div class="tab" data-tab="options">⚙️ Options</div>
+  </div>
+
+  <!-- ══ PANEL : TRADUCTION ══════════════════════════════════ -->
+  <div class="panel active" id="panel-translate">
+
+    <div class="instruction">
+      <strong>1.</strong> Bouton <strong>···</strong> → <em>Ouvrir la transcription</em><br>
+      <strong>2.</strong> Cliquez sur <strong>Traduire</strong>
+    </div>
+
+    <div class="progress-section">
+      <div class="progress-header">
+        <span class="progress-label">Progression</span>
+        <span class="progress-pct" id="pct">0%</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
+    </div>
+
+    <div class="counters">
+      <div class="counter-box total"><div class="counter-value" id="cnt-total">—</div><div class="counter-label">Total</div></div>
+      <div class="counter-box done"><div class="counter-value" id="cnt-done">—</div><div class="counter-label">Traduits</div></div>
+      <div class="counter-box errors"><div class="counter-value" id="cnt-errors">—</div><div class="counter-label">Erreurs</div></div>
+    </div>
+
+    <div class="log-section">
+      <div class="log-title">Journal</div>
+      <div class="log-box" id="log-box">
+        <div class="log-line info"><span class="log-icon"></span><span class="log-text">En attente…</span></div>
+      </div>
+    </div>
+
+    <div id="lang-detect-bar" style="margin:8px 16px 0;padding:5px 12px;border-radius:7px;font-size:11px;font-weight:600;background:#0d1a2e;color:#7ab8f5;border:1px solid #1a3a6a;display:flex;align-items:center;gap:6px;">
+      <span>🌐 Langue :</span>
+      <span id="lang-detect-text" style="color:#fff;">—</span>
+      <span id="lang-detect-arrow" style="color:#7ab8f5;"></span>
+    </div>
+    <div class="status-bar idle" id="status-bar">
+      <div class="spinner"></div>
+      <span id="status-text">Prêt à traduire</span>
+    </div>
+
+    <div class="btn-group">
+      <button id="btn-show-transcript">📄 Afficher transcription</button>
+    </div>
+
+    <div class="btn-group">
+      <button id="btn-translate">🌐 Traduire</button>
+      <button id="btn-remove">✕ Effacer</button>
+    </div>
+
+    <div class="btn-group">
+      <button id="btn-download" style="background:#2c2c2c;color:#aaa;border:1px solid #3a3a3a;">⬇️ Télécharger transcript</button>
+    </div>
+  </div>
+
+  <!-- ══ PANEL : OPTIONS ════════════════════════════════════ -->
+  <div class="panel" id="panel-options">
+    <div class="options-panel">
+
+      <!-- Taille du texte — inactifs -->
+      <div>
+        <div class="opt-section-title">📐 Taille texte — inactifs</div>
+        <div class="opt-group">
+          <div class="size-row">
+            <div class="size-line">
+              <div class="size-line-label">Original<small>anglais</small></div>
+              <div class="size-btns" id="sz-orig">
+                <button class="sz-btn" data-val="80">S</button>
+                <button class="sz-btn active" data-val="100">M</button>
+                <button class="sz-btn" data-val="130">L</button>
+                <button class="sz-btn" data-val="160">XL</button>
+              </div>
+            </div>
+            <div class="size-line">
+              <div class="size-line-label">Traduit<small>français</small></div>
+              <div class="size-btns" id="sz-trad">
+                <button class="sz-btn" data-val="75">S</button>
+                <button class="sz-btn active" data-val="90">M</button>
+                <button class="sz-btn" data-val="115">L</button>
+                <button class="sz-btn" data-val="140">XL</button>
+              </div>
+            </div>
+          </div>
+          <div class="preview-strip">
+            <div class="preview-label">Aperçu — inactif</div>
+            <div class="preview-orig" id="prev-orig">And this is what it looks like</div>
+            <div class="preview-trad" id="prev-trad">🇫🇷 Et voici à quoi ça ressemble</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Couleur segment actif -->
+      <div>
+        <div class="opt-section-title">🎨 Couleur segment actif</div>
+        <div class="opt-group">
+          <div class="palette-grid" id="palette">
+            <div class="palette-item selected" data-color="#000000"><div class="palette-dot" style="background:#000;border-color:#555 !important"></div><div class="palette-name">Noir</div></div>
+            <div class="palette-item" data-color="#1a1a2e"><div class="palette-dot" style="background:#1a1a2e;border-color:#444 !important"></div><div class="palette-name">Nuit</div></div>
+            <div class="palette-item" data-color="#1b4332"><div class="palette-dot" style="background:#1b4332;border-color:#444 !important"></div><div class="palette-name">Forêt</div></div>
+            <div class="palette-item" data-color="#7b2d00"><div class="palette-dot" style="background:#7b2d00"></div><div class="palette-name">Brique</div></div>
+            <div class="palette-item" data-color="#6d1a36"><div class="palette-dot" style="background:#6d1a36"></div><div class="palette-name">Bordeaux</div></div>
+            <div class="palette-item" data-color="#4a235a"><div class="palette-dot" style="background:#4a235a"></div><div class="palette-name">Prune</div></div>
+            <div class="palette-item" data-color="#1a3a6a"><div class="palette-dot" style="background:#1a3a6a"></div><div class="palette-name">Marine</div></div>
+            <div class="palette-item" data-color="#2d4a00"><div class="palette-dot" style="background:#2d4a00"></div><div class="palette-name">Olive</div></div>
+            <div class="palette-item" data-color="#5c3d00"><div class="palette-dot" style="background:#5c3d00"></div><div class="palette-name">Café</div></div>
+            <div class="palette-item" data-color="#2c2c2c"><div class="palette-dot" style="background:#2c2c2c;border-color:#555 !important"></div><div class="palette-name">Anthracite</div></div>
+            <div class="palette-item" data-color="#c0392b"><div class="palette-dot" style="background:#c0392b"></div><div class="palette-name">Rouge f.</div></div>
+            <div class="palette-item" data-color="#1565c0"><div class="palette-dot" style="background:#1565c0"></div><div class="palette-name">Bleu f.</div></div>
+          </div>
+          <div class="color-preview" id="color-preview">
+            <div class="color-preview-dot" id="color-dot" style="background:#f5c518"></div>
+            <span id="color-preview-text" style="color:#f5c518">Segment en cours de lecture</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Couleur traduction actif -->
+      <div>
+        <div class="opt-section-title">🇫🇷 Couleur traduction active</div>
+        <div class="opt-group">
+          <div class="palette-grid" id="palette-tr">
+            <div class="palette-item selected" data-color="#000000"><div class="palette-dot" style="background:#000;border-color:#555 !important"></div><div class="palette-name">Noir</div></div>
+            <div class="palette-item" data-color="#1a1a2e"><div class="palette-dot" style="background:#1a1a2e;border-color:#444 !important"></div><div class="palette-name">Nuit</div></div>
+            <div class="palette-item" data-color="#1b4332"><div class="palette-dot" style="background:#1b4332;border-color:#444 !important"></div><div class="palette-name">Forêt</div></div>
+            <div class="palette-item" data-color="#7b2d00"><div class="palette-dot" style="background:#7b2d00"></div><div class="palette-name">Brique</div></div>
+            <div class="palette-item" data-color="#6d1a36"><div class="palette-dot" style="background:#6d1a36"></div><div class="palette-name">Bordeaux</div></div>
+            <div class="palette-item" data-color="#4a235a"><div class="palette-dot" style="background:#4a235a"></div><div class="palette-name">Prune</div></div>
+            <div class="palette-item" data-color="#1a3a6a"><div class="palette-dot" style="background:#1a3a6a"></div><div class="palette-name">Marine</div></div>
+            <div class="palette-item" data-color="#2d4a00"><div class="palette-dot" style="background:#2d4a00"></div><div class="palette-name">Olive</div></div>
+            <div class="palette-item" data-color="#5c3d00"><div class="palette-dot" style="background:#5c3d00"></div><div class="palette-name">Café</div></div>
+            <div class="palette-item" data-color="#2c2c2c"><div class="palette-dot" style="background:#2c2c2c;border-color:#555 !important"></div><div class="palette-name">Anthracite</div></div>
+            <div class="palette-item" data-color="#c0392b"><div class="palette-dot" style="background:#c0392b"></div><div class="palette-name">Rouge f.</div></div>
+            <div class="palette-item" data-color="#1565c0"><div class="palette-dot" style="background:#1565c0"></div><div class="palette-name">Bleu f.</div></div>
+          </div>
+          <div class="color-preview" id="color-preview-tr">
+            <div class="color-preview-dot" id="color-dot-tr" style="background:#4fc3f7"></div>
+            <span id="color-preview-text-tr" style="color:#4fc3f7">🇫🇷 Traduction du segment actif</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Taille texte — actif -->
+      <div>
+        <div class="opt-section-title">🔡 Taille texte — actif</div>
+        <div class="opt-group">
+          <div class="size-row">
+
+            <div class="size-line">
+              <div class="size-line-label">Original actif<small>anglais lu</small></div>
+              <div class="size-btns" id="sz-active-orig">
+                <button class="sz-btn" data-val="80">S</button>
+                <button class="sz-btn" data-val="90">M-</button>
+                <button class="sz-btn" data-val="100">M</button>
+                <button class="sz-btn" data-val="120">L</button>
+                <button class="sz-btn" data-val="140">XL</button>
+                <button class="sz-btn" data-val="170">XXL</button>
+                <button class="sz-btn" data-val="200">XXXL</button>
+                <button class="sz-btn" data-val="240">XXXXL</button>
+              </div>
+            </div>
+
+            <div class="size-line">
+              <div class="size-line-label">Traduit actif<small>français lu</small></div>
+              <div class="size-btns" id="sz-active-trad">
+                <button class="sz-btn" data-val="75">S</button>
+                <button class="sz-btn" data-val="85">M-</button>
+                <button class="sz-btn" data-val="90">M</button>
+                <button class="sz-btn" data-val="110">L</button>
+                <button class="sz-btn" data-val="130">XL</button>
+                <button class="sz-btn" data-val="160">XXL</button>
+                <button class="sz-btn" data-val="190">XXXL</button>
+                <button class="sz-btn" data-val="220">XXXXL</button>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- Aperçu live taille active -->
+          <div class="preview-strip" style="margin-top:12px">
+            <div class="preview-label">Aperçu segment actif</div>
+            <div class="preview-orig active-preview" id="prev-active-orig"
+                 style="font-weight:600">▶ And this is the active segment</div>
+            <div class="preview-trad" id="prev-active-trad"
+                 style="font-style:italic;font-weight:600">🇫🇷 Et voici le segment actif</div>
+          </div>
+        </div>
+      </div>
+
+
+      <!-- Disposition écran #primary / #secondary -->
+      <div>
+        <div class="opt-section-title">↔️ Disposition de l'écran</div>
+        <div class="opt-group">
+
+          <!-- Infos écran détectées -->
+          <div class="screen-info" id="screen-info">
+            📐 Détection de l'écran…
+          </div>
+
+          <!-- Toggle activer/désactiver -->
+          <div class="secondary-row" style="margin-top:10px">
+            <div class="secondary-label">Activer<small>override CSS inline</small></div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="layout-enabled">
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <!-- Presets de découpage -->
+          <div class="layout-presets" id="layout-presets">
+
+            <div class="layout-preset" data-primary="25" data-secondary="70">
+              <div class="layout-preview">
+                <div class="lp-primary" style="width:25%">
+                  <span>🎬</span>
+                  <small>25%</small>
+                </div>
+                <div class="lp-gap"></div>
+                <div class="lp-secondary" style="width:70%">
+                  <span>📄</span>
+                  <small>70%</small>
+                </div>
+              </div>
+              <div class="layout-label">1/4 · 3/4</div>
+              <div class="layout-sizes" id="lsizes-25-70">…</div>
+            </div>
+
+            <div class="layout-preset" data-primary="33" data-secondary="62">
+              <div class="layout-preview">
+                <div class="lp-primary" style="width:33%">
+                  <span>🎬</span>
+                  <small>33%</small>
+                </div>
+                <div class="lp-gap"></div>
+                <div class="lp-secondary" style="width:62%">
+                  <span>📄</span>
+                  <small>62%</small>
+                </div>
+              </div>
+              <div class="layout-label">1/3 · 2/3</div>
+              <div class="layout-sizes" id="lsizes-33-62">…</div>
+            </div>
+
+            <div class="layout-preset active" data-primary="48" data-secondary="48">
+              <div class="layout-preview">
+                <div class="lp-primary" style="width:48%">
+                  <span>🎬</span>
+                  <small>48%</small>
+                </div>
+                <div class="lp-gap"></div>
+                <div class="lp-secondary" style="width:48%">
+                  <span>📄</span>
+                  <small>48%</small>
+                </div>
+              </div>
+              <div class="layout-label">1/2 · 1/2</div>
+              <div class="layout-sizes" id="lsizes-48-48">…</div>
+            </div>
+
+            <div class="layout-preset" data-primary="62" data-secondary="33">
+              <div class="layout-preview">
+                <div class="lp-primary" style="width:62%">
+                  <span>🎬</span>
+                  <small>62%</small>
+                </div>
+                <div class="lp-gap"></div>
+                <div class="lp-secondary" style="width:33%">
+                  <span>📄</span>
+                  <small>33%</small>
+                </div>
+              </div>
+              <div class="layout-label">2/3 · 1/3</div>
+              <div class="layout-sizes" id="lsizes-62-33">…</div>
+            </div>
+
+          </div>
+
+          <!-- Valeurs calculées affichées -->
+          <div class="layout-result" id="layout-result">
+            Sélectionnez un découpage ci-dessus
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Répétition -->
+      <div>
+        <div class="opt-section-title">🔁 Répétition du segment</div>
+        <div class="opt-group">
+
+          <div class="repeat-row">
+            <div class="repeat-label">Fenêtre<small>segments lus</small></div>
+            <div class="rep-btns" id="segment-count-btns">
+              <button class="rep-btn active" data-val="1">1</button>
+              <button class="rep-btn" data-val="2">2</button>
+              <button class="rep-btn" data-val="3">3</button>
+              <button class="rep-btn" data-val="5">5</button>
+            </div>
+            <input type="number" class="rep-custom-input" id="seg-custom"
+                   min="1" max="20" placeholder="—" title="Segments par fenêtre" style="width:52px">
+          </div>
+
+          <div class="repeat-row" style="margin-top:6px">
+            <div class="repeat-label">Répétitions</div>
+            <div class="rep-btns" id="repeat-btns">
+              <button class="rep-btn active" data-val="1">1×</button>
+              <button class="rep-btn" data-val="2">2×</button>
+              <button class="rep-btn" data-val="3">3×</button>
+              <button class="rep-btn" data-val="5">5×</button>
+              <button class="rep-btn" data-val="10">10×</button>
+            </div>
+          </div>
+          <!-- Saisie manuelle répétitions -->
+          <div class="rep-custom-wrap">
+            <span class="rep-custom-label">Répétitions personnalisées :</span>
+            <input type="number" class="rep-custom-input" id="rep-custom"
+                   min="1" max="99" placeholder="—" title="Nombre de répétitions">
+            <span class="rep-custom-label">×</span>
+          </div>
+
+          <!-- Info comportement -->
+          <div class="rep-info-box" id="rep-info-box">
+            📖 1 segment · 1× — lecture normale
+          </div>
+
+          <div class="repeat-row" style="margin-top:6px">
+            <div class="repeat-label">Délai fallback</div>
+            <select class="delay-select" id="repeat-delay">
+              <option value="500">0.5 s</option>
+              <option value="1000" selected>1 s</option>
+              <option value="1500">1.5 s</option>
+              <option value="2000">2 s</option>
+              <option value="3000">3 s</option>
+              <option value="5000">5 s</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Masquage d'éléments -->
+      <div>
+        <div class="opt-section-title">🙈 Masquer éléments YouTube</div>
+        <div class="opt-group">
+
+          <div class="secondary-row">
+            <div class="secondary-label">Activer<small>display:none</small></div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="hide-elements-enabled">
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="secondary-row">
+            <div class="secondary-label">IDs à masquer<small>séparés par virgule</small></div>
+            <input type="text" class="width-input" id="hide-elements-ids"
+                   value="header,companion" placeholder="header,companion"
+                   style="width:160px">
+          </div>
+
+          <div class="secondary-row">
+            <div class="secondary-label">Intervalle<small>secondes</small></div>
+            <div class="rep-btns" id="hide-elements-interval-btns">
+              <button class="rep-btn" data-val="1">1s</button>
+              <button class="rep-btn active" data-val="2">2s</button>
+              <button class="rep-btn" data-val="5">5s</button>
+              <button class="rep-btn" data-val="10">10s</button>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Masquage / affichage #primary -->
+      <div>
+        <div class="opt-section-title">🎬 Vidéo (#primary)</div>
+        <div class="opt-group">
+          <div class="secondary-row">
+            <div class="secondary-label">Afficher la vidéo<small>toggle #primary</small></div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="primary-visible" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Enregistrer -->
+      <div>
+        <button class="save-btn" id="btn-save">💾 Appliquer &amp; Enregistrer</button>
+        <div class="save-confirm" id="save-confirm">✅ Paramètres appliqués !</div>
+      </div>
+
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
